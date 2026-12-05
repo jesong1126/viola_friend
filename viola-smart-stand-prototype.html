@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Viola smart stand — prototype</title>
+<style>
+  :root{
+    --stand-bg: #12141c;
+    --stand-bg-2: #1a1d29;
+    --page: #f3ecd9;
+    --ink: #2b2a28;
+    --ink-soft: #6b6558;
+    --brass: #c9a227;
+    --brass-soft: #7d6a2f;
+    --text-hi: #ede8dc;
+    --text-lo: #9b9c94;
+    --blue: #6f92c4;
+    --blue-fill: rgba(111,146,196,0.16);
+    --amber: #d99a3f;
+    --amber-fill: rgba(217,154,63,0.16);
+    --coral: #c46a4f;
+    --coral-fill: rgba(196,106,79,0.18);
+    --danger: #c46a4f;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family: -apple-system, "Segoe UI", Inter, sans-serif;
+    background: radial-gradient(ellipse at top, var(--stand-bg-2), var(--stand-bg));
+    color: var(--text-hi);
+    display:flex; justify-content:center; padding: 28px 14px 60px;
+    min-height: 100vh;
+  }
+  .stand{ width: 100%; max-width: 700px; }
+  header{
+    display:flex; justify-content:space-between; align-items:flex-end;
+    margin-bottom: 16px; gap: 12px; flex-wrap: wrap;
+  }
+  .title-block h1{
+    font-family: Georgia, 'Iowan Old Style', serif;
+    font-weight: 400; font-size: 24px; margin: 0 0 2px;
+    letter-spacing: 0.2px;
+  }
+  .title-block p{
+    margin:0; font-size: 12.5px; color: var(--text-lo); letter-spacing: 0.3px;
+  }
+  .controls{ display:flex; gap:8px; }
+  button{
+    font-family: inherit; font-size: 12.5px; color: var(--text-hi);
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(201,162,39,0.28);
+    padding: 8px 13px; border-radius: 7px; cursor:pointer;
+    display:flex; align-items:center; gap:6px; transition: background .15s, border-color .15s;
+  }
+  button:hover{ background: rgba(201,162,39,0.12); border-color: var(--brass); }
+  button.active{ background: rgba(201,162,39,0.22); border-color: var(--brass); color: var(--brass); }
+  button:disabled{ opacity:0.35; cursor:not-allowed; }
+  button svg{ width:13px; height:13px; }
+
+  .status-strip{
+    display:flex; justify-content:space-between; align-items:center;
+    font-size: 11.5px; color: var(--text-lo); margin-bottom: 10px; padding: 0 2px;
+    min-height: 16px;
+  }
+  .status-strip .msg{ color: var(--brass); }
+
+  .sheet-wrap{
+    position:relative; background: var(--page); border-radius: 10px;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(0,0,0,0.05);
+    overflow:hidden; padding: 6px 0 2px;
+  }
+  .sheet-wrap svg{ display:block; width:100%; height:auto; }
+  .sheet-wrap.turning svg{ opacity:0; transform: translateX(-14px); transition: opacity .22s ease, transform .22s ease; }
+  .sheet-wrap svg{ opacity:1; transform: translateX(0); transition: opacity .22s ease, transform .22s ease; }
+
+  .note-head{ fill: var(--ink); }
+  .note-head.played{ fill: var(--brass-soft); }
+  .note-head.current{ fill: var(--brass); }
+  .note-head.hit{ animation: pulse .45s ease-out; }
+  @keyframes pulse{
+    0%{ r: 5.2; }
+    40%{ r: 9; opacity: .5; }
+    100%{ r: 5.2; opacity: 1; }
+  }
+  .staff-line{ stroke: var(--ink); stroke-width: 1; opacity: 0.75; }
+  .ledger{ stroke: var(--ink); stroke-width: 1; opacity: 0.75; }
+  .band-label{ fill: var(--ink-soft); font-size: 8.5px; font-family: -apple-system, Inter, sans-serif; }
+
+  .gauge-row{
+    margin-top: 14px; display:flex; align-items:center; gap: 12px;
+  }
+  .gauge{
+    flex:1; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.06);
+    position: relative; overflow:visible;
+  }
+  .gauge .track{ position:absolute; inset:0; border-radius:3px; background: linear-gradient(90deg, var(--blue), var(--brass), var(--coral)); opacity: 0.35; }
+  .gauge .marker{
+    position:absolute; top:50%; width: 10px; height: 10px; border-radius:50%;
+    background: var(--brass); border: 2px solid var(--stand-bg);
+    transform: translate(-50%,-50%); left: 0%;
+    box-shadow: 0 0 8px rgba(201,162,39,0.7);
+    transition: left .06s linear;
+  }
+  .gauge-labels{ display:flex; justify-content:space-between; font-size:10px; color:var(--text-lo); margin-top:4px; }
+
+  .readout{
+    display:flex; gap: 18px; margin-top: 10px; flex-wrap: wrap;
+  }
+  .readout .cell{ min-width: 90px; }
+  .readout .cell .label{ font-size: 10.5px; color: var(--text-lo); }
+  .readout .cell .value{ font-family: ui-monospace, Menlo, monospace; font-size: 17px; margin-top: 2px; }
+  .readout .value.warm{ color: var(--brass); }
+
+  .dock{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.06);
+  }
+  .dock .page-indicator{ font-size: 12px; color: var(--text-lo); font-family: ui-monospace, Menlo, monospace; }
+  .dock .nav{ display:flex; gap: 8px; }
+
+  .note-banner{
+    font-size: 11px; color: var(--text-lo); margin-top: 16px; line-height: 1.5;
+    border-left: 2px solid rgba(201,162,39,0.4); padding-left: 10px;
+  }
+</style>
+</head>
+<body>
+<div class="stand">
+
+  <header>
+    <div class="title-block">
+      <h1>Viola practice stand</h1>
+      <p>AI score follower — working prototype</p>
+    </div>
+    <div class="controls">
+      <button id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>Listen</button>
+      <button id="simBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>Simulate</button>
+      <button id="resetBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>Reset</button>
+    </div>
+  </header>
+
+  <div class="status-strip">
+    <span id="statusMsg">Manual mode — use prev/next, or try Listen / Simulate.</span>
+    <span id="tempoMsg"></span>
+  </div>
+
+  <div class="sheet-wrap" id="sheetWrap"></div>
+
+  <div class="gauge-row">
+    <div class="gauge"><div class="track"></div><div class="marker" id="gaugeMarker"></div></div>
+  </div>
+  <div class="gauge-labels"><span>C3</span><span>viola range</span><span>E6</span></div>
+
+  <div class="readout">
+    <div class="cell"><div class="label">detected note</div><div class="value warm" id="detNote">—</div></div>
+    <div class="cell"><div class="label">intonation</div><div class="value" id="detCents">—</div></div>
+    <div class="cell"><div class="label">expecting</div><div class="value" id="expNote">—</div></div>
+  </div>
+
+  <div class="dock">
+    <button id="prevBtn">&larr; prev note</button>
+    <span class="page-indicator" id="pageIndicator">page 1 / 2</span>
+    <button id="nextBtn">next note &rarr;</button>
+  </div>
+
+  <div class="note-banner">
+    Section colour and icon are derived from key and tempo marking, not audio. Pitch detection uses live autocorrelation
+    tuned to the viola's range (C3–E6) with a forgiving pitch-class match, so octave misreads still advance the score —
+    a heuristic demo of audio-to-score alignment, not a production-grade tracker. If this preview's sandbox blocks
+    microphone access, use Simulate to see the same following and auto-page-turn logic run on its own.
+  </div>
+
+</div>
+
+<script>
+// ---------- music data ----------
+const LETTER_SEMITONE = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const LETTER_INDEX = {C:0,D:1,E:2,F:3,G:4,A:5,B:6};
+function noteFreq(letter, octave){
+  const midi = (octave+1)*12 + LETTER_SEMITONE[letter];
+  return 440 * Math.pow(2, (midi-69)/12);
+}
+function altoStep(letter, octave){
+  return (octave*7 + LETTER_INDEX[letter]) - (3*7 + LETTER_INDEX['F']); // F3 = step 0
+}
+function mkNote(spec){
+  const letter = spec[0], octave = parseInt(spec[1],10);
+  return { name: spec, letter, octave, freq: noteFreq(letter,octave), step: altoStep(letter,octave),
+           midi: (octave+1)*12 + LETTER_SEMITONE[letter] };
+}
+
+const sections = [
+  { mood:'wistful, slow', tempo:'andante', color:'blue', fill:'var(--blue-fill)', icon:'cloud',
+    notes:['A3','C4','E4','D4','C4','B3','A3','C4'] },
+  { mood:'building, warmer', tempo:'poco piu mosso', color:'amber', fill:'var(--amber-fill)', icon:'sun',
+    notes:['E4','F4','G4','A4','G4','F4','E4','G4'] },
+  { mood:'bright, fast', tempo:'allegro', color:'coral', fill:'var(--coral-fill)', icon:'bolt',
+    notes:['G4','A4','B4','C5','B4','A4','G4','E4','C4'] },
+];
+const pages = [ [sections[0], sections[1]], [sections[2]] ];
+
+// flatten with global index + page/section refs
+let flat = [];
+pages.forEach((secs, pageIdx)=>{
+  secs.forEach(sec=>{
+    sec.notes.forEach(n=>{
+      flat.push({ note: mkNote(n), page: pageIdx, section: sec });
+    });
+  });
+});
+
+// reference table for pitch matching (natural notes C3..E6)
+const ALL_NOTES = [];
+for(let oct=3; oct<=6; oct++){
+  ['C','D','E','F','G','A','B'].forEach(l=>{
+    const n = mkNote(l+oct);
+    if(n.freq >= noteFreq('C',3)-1 && n.freq <= noteFreq('E',6)+1) ALL_NOTES.push(n);
+  });
+}
+const GAUGE_MIN = Math.log2(noteFreq('C',3));
+const GAUGE_MAX = Math.log2(noteFreq('E',6));
+
+function nearestNote(freq){
+  let best=null, bestDist=Infinity;
+  for(const n of ALL_NOTES){
+    const d = Math.abs(Math.log2(freq/n.freq));
+    if(d<bestDist){ bestDist=d; best=n; }
+  }
+  return best;
+}
+
+// ---------- state ----------
+let currentIndex = 0;
+let renderedPage = -1;
+let lastAdvanceTime = 0;
+let matchStreak = 0;
+
+const sheetWrap = document.getElementById('sheetWrap');
+const pageIndicator = document.getElementById('pageIndicator');
+const statusMsg = document.getElementById('statusMsg');
+const tempoMsg = document.getElementById('tempoMsg');
+const detNote = document.getElementById('detNote');
+const detCents = document.getElementById('detCents');
+const expNote = document.getElementById('expNote');
+const gaugeMarker = document.getElementById('gaugeMarker');
+
+function iconPath(kind){
+  if(kind==='cloud') return '<path d="M7 15a4 4 0 1 1 .8-7.93A5 5 0 0 1 17 9a3.5 3.5 0 0 1-.5 6.98H7z" fill="none" stroke="currentColor" stroke-width="1.4"/>';
+  if(kind==='sun') return '<circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="1.4"/><g stroke="currentColor" stroke-width="1.4"><line x1="12" y1="3" x2="12" y2="5.4"/><line x1="12" y1="18.6" x2="12" y2="21"/><line x1="3" y1="12" x2="5.4" y2="12"/><line x1="18.6" y1="12" x2="21" y2="12"/></g>';
+  return '<path d="M12 2 4 13h6l-1 9 9-13h-6z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>';
+}
+
+function renderPage(pageIdx, animate){
+  const notesOnPage = flat.filter(f=>f.page===pageIdx);
+  const w = 640, h = 190, margin = 36, baseY = 130, half = 5;
+  const usable = w - margin*2;
+  const step = usable / notesOnPage.length;
+
+  // section x-ranges for bands
+  const secRanges = [];
+  let cursorX = margin;
+  pages[pageIdx].forEach(sec=>{
+    const count = sec.notes.length;
+    const startX = cursorX, width = step*count;
+    secRanges.push({sec, x:startX, w:width});
+    cursorX += width;
+  });
+
+  let svg = `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">`;
+
+  // bands
+  secRanges.forEach(r=>{
+    svg += `<rect x="${r.x}" y="0" width="${r.w}" height="${h}" fill="${r.sec.fill}"></rect>`;
+    const cx = r.x + r.w/2;
+    svg += `<g transform="translate(${cx-9},14)" style="color:var(--${r.sec.color})">${iconPath(r.sec.icon)}</g>`;
+    svg += `<text class="band-label" x="${cx}" y="34" text-anchor="middle">${r.sec.mood} · ${r.sec.tempo}</text>`;
+  });
+
+  // staff lines
+  for(let i=0;i<5;i++){
+    const y = baseY - (8-i*2)*half;
+    svg += `<line class="staff-line" x1="${margin-8}" y1="${y}" x2="${w-margin+8}" y2="${y}"></line>`;
+  }
+  // alto clef mark (simple stylised glyph)
+  svg += `<text x="${margin-4}" y="${baseY-4*half+4}" font-size="30" fill="var(--ink)" opacity="0.85" font-family="Georgia,serif">B</text>`;
+
+  // notes
+  notesOnPage.forEach((f, i)=>{
+    const globalIdx = flat.indexOf(f);
+    const x = margin + step*(i+0.5);
+    const y = baseY - f.note.step*half;
+    if(f.note.step>8){
+      for(let s=10; s<=(f.note.step - (f.note.step%2===0?0:1)); s+=2){
+        const ly = baseY - s*half;
+        svg += `<line class="ledger" x1="${x-8}" y1="${ly}" x2="${x+8}" y2="${ly}"></line>`;
+      }
+    }
+    let cls = 'note-head';
+    if(globalIdx < currentIndex) cls += ' played';
+    if(globalIdx === currentIndex) cls += ' current';
+    svg += `<circle class="${cls}" data-idx="${globalIdx}" cx="${x}" cy="${y}" r="5.2"></circle>`;
+  });
+
+  svg += `</svg>`;
+
+  const doRender = ()=>{
+    sheetWrap.innerHTML = svg;
+    renderedPage = pageIdx;
+    pageIndicator.textContent = `page ${pageIdx+1} / ${pages.length}`;
+    tempoMsg.textContent = pages[pageIdx].map(s=>s.tempo).join(' → ');
+  };
+
+  if(animate){
+    sheetWrap.classList.add('turning');
+    setTimeout(()=>{ doRender(); sheetWrap.classList.remove('turning'); }, 220);
+  } else {
+    doRender();
+  }
+}
+
+function pulseCurrentNote(){
+  const el = sheetWrap.querySelector(`circle[data-idx="${currentIndex-1}"]`);
+  if(el){ el.classList.add('hit'); setTimeout(()=>el.classList.remove('hit'), 450); }
+}
+
+function refreshReadouts(){
+  const expected = flat[currentIndex];
+  expNote.textContent = expected ? expected.note.name : 'done';
+  if(!expected){
+    statusMsg.textContent = 'End of excerpt — nicely followed. Reset to play again.';
+  }
+}
+
+function advance(){
+  if(currentIndex >= flat.length-1){
+    // last note reached
+    currentIndex = flat.length;
+    const el = document.querySelector(`circle[data-idx="${flat.length-1}"]`);
+    if(el){ el.classList.remove('current'); el.classList.add('played'); }
+    pulseCurrentNoteFinal();
+    refreshReadouts();
+    return;
+  }
+  const prevPage = flat[currentIndex].page;
+  currentIndex++;
+  refreshReadouts();
+  const el = sheetWrap.querySelector(`circle[data-idx="${currentIndex-1}"]`);
+  if(el){ el.classList.remove('current'); el.classList.add('played'); }
+  pulseCurrentNote();
+  const nextPage = currentIndex < flat.length ? flat[currentIndex].page : prevPage;
+  if(nextPage !== renderedPage){
+    setTimeout(()=> renderPage(nextPage, true), 160);
+  } else {
+    const cur = sheetWrap.querySelector(`circle[data-idx="${currentIndex}"]`);
+    if(cur) cur.classList.add('current');
+  }
+}
+function pulseCurrentNoteFinal(){
+  const el = sheetWrap.querySelector(`circle[data-idx="${flat.length-1}"]`);
+  if(el){ el.classList.add('hit'); setTimeout(()=>el.classList.remove('hit'), 450); }
+}
+
+function retreat(){
+  if(currentIndex<=0) return;
+  const cur = sheetWrap.querySelector(`circle[data-idx="${currentIndex}"]`);
+  if(cur) cur.classList.remove('current');
+  currentIndex--;
+  const targetPage = flat[currentIndex].page;
+  refreshReadouts();
+  if(targetPage !== renderedPage){
+    renderPage(targetPage, true);
+  } else {
+    const el = sheetWrap.querySelector(`circle[data-idx="${currentIndex}"]`);
+    if(el){ el.classList.remove('played'); el.classList.add('current'); }
+  }
+}
+
+function resetAll(){
+  currentIndex = 0;
+  matchStreak = 0;
+  stopMic();
+  stopSim();
+  renderPage(0,false);
+  refreshReadouts();
+  statusMsg.textContent = 'Manual mode — use prev/next, or try Listen / Simulate.';
+  detNote.textContent = '—'; detCents.textContent = '—';
+  gaugeMarker.style.left = '0%';
+}
+
+document.getElementById('prevBtn').addEventListener('click', retreat);
+document.getElementById('nextBtn').addEventListener('click', ()=>{
+  if(currentIndex<flat.length) advance();
+});
+document.getElementById('resetBtn').addEventListener('click', resetAll);
+
+// ---------- pitch detection ----------
+let audioCtx=null, analyser=null, micStream=null, rafId=null, micOn=false;
+
+function autoCorrelate(buf, sampleRate){
+  let rms=0;
+  for(let i=0;i<buf.length;i++) rms += buf[i]*buf[i];
+  rms = Math.sqrt(rms/buf.length);
+  if(rms < 0.012) return {freq:-1, rms};
+
+  const minLag = Math.floor(sampleRate/1400);
+  const maxLag = Math.floor(sampleRate/95);
+  let bestLag=-1, bestCorr=0;
+  for(let lag=minLag; lag<=maxLag; lag++){
+    let corr=0;
+    for(let i=0;i<buf.length-lag;i++) corr += buf[i]*buf[i+lag];
+    corr = corr / (buf.length-lag);
+    if(corr>bestCorr){ bestCorr=corr; bestLag=lag; }
+  }
+  if(bestLag<=0) return {freq:-1, rms};
+  // parabolic interpolation
+  const c0 = corrAt(buf,bestLag-1), c1=bestCorr, c2=corrAt(buf,bestLag+1);
+  let shift = 0;
+  const denom = (c0 - 2*c1 + c2);
+  if(denom !== 0) shift = 0.5*(c0-c2)/denom;
+  const lag = bestLag + shift;
+  const freq = sampleRate/lag;
+  return {freq, rms};
+  function corrAt(buf,lag){
+    let corr=0;
+    for(let i=0;i<buf.length-lag;i++) corr += buf[i]*buf[i+lag];
+    return corr/(buf.length-lag);
+  }
+}
+
+function updateGauge(freq){
+  const pct = Math.max(0, Math.min(1, (Math.log2(freq)-GAUGE_MIN)/(GAUGE_MAX-GAUGE_MIN)));
+  gaugeMarker.style.left = (pct*100).toFixed(1)+'%';
+}
+
+function processPitch(freq){
+  const matched = nearestNote(freq);
+  const cents = Math.round(1200*Math.log2(freq/matched.freq));
+  detNote.textContent = matched.name;
+  detCents.textContent = (cents>0?'+':'')+cents+'¢';
+  updateGauge(freq);
+
+  const expected = flat[currentIndex];
+  if(!expected) return;
+  const isMatch = matched.letter === expected.note.letter && Math.abs(cents) < 45;
+  const now = performance.now();
+  if(isMatch){
+    matchStreak++;
+    if(matchStreak>=4 && now-lastAdvanceTime>350){
+      lastAdvanceTime = now;
+      matchStreak = 0;
+      advance();
+    }
+  } else {
+    matchStreak = 0;
+  }
+}
+
+function micLoop(){
+  const buf = new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(buf);
+  const {freq, rms} = autoCorrelate(buf, audioCtx.sampleRate);
+  if(freq>0 && freq>85 && freq<1500) processPitch(freq);
+  rafId = requestAnimationFrame(micLoop);
+}
+
+async function startMic(){
+  try{
+    micStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+  } catch(err){
+    statusMsg.textContent = 'Microphone unavailable in this preview (sandbox permissions) — try Simulate instead.';
+    return;
+  }
+  audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 2048;
+  const src = audioCtx.createMediaStreamSource(micStream);
+  src.connect(analyser);
+  micOn = true;
+  document.getElementById('micBtn').classList.add('active');
+  statusMsg.textContent = 'Listening — play the expected note shown below.';
+  micLoop();
+}
+function stopMic(){
+  if(rafId) cancelAnimationFrame(rafId);
+  if(micStream) micStream.getTracks().forEach(t=>t.stop());
+  if(audioCtx) audioCtx.close();
+  micOn=false; audioCtx=null; analyser=null; micStream=null;
+  document.getElementById('micBtn').classList.remove('active');
+}
+document.getElementById('micBtn').addEventListener('click', ()=>{
+  stopSim();
+  if(micOn) { stopMic(); statusMsg.textContent='Manual mode — use prev/next, or try Listen / Simulate.'; }
+  else startMic();
+});
+
+// ---------- simulate mode ----------
+let simTimer=null, simOn=false;
+function startSim(){
+  stopMic();
+  simOn = true;
+  document.getElementById('simBtn').classList.add('active');
+  statusMsg.textContent = 'Simulating a followed performance…';
+  const tempos = {andante:520, 'poco piu mosso':420, allegro:300};
+  const step = ()=>{
+    if(currentIndex>=flat.length){ stopSim(); return; }
+    const expected = flat[currentIndex];
+    const jitter = (Math.random()*30-15);
+    const freq = expected.note.freq * Math.pow(2, jitter/1200);
+    processPitch(freq);
+    processPitch(freq); processPitch(freq); processPitch(freq); // satisfy match streak
+    simTimer = setTimeout(step, tempos[expected.section.tempo] || 400);
+  };
+  step();
+}
+function stopSim(){
+  if(simTimer) clearTimeout(simTimer);
+  simOn=false;
+  document.getElementById('simBtn').classList.remove('active');
+}
+document.getElementById('simBtn').addEventListener('click', ()=>{
+  if(simOn){ stopSim(); statusMsg.textContent='Manual mode — use prev/next, or try Listen / Simulate.'; }
+  else startSim();
+});
+
+// ---------- init ----------
+renderPage(0,false);
+refreshReadouts();
+setTimeout(()=>{
+  const el = sheetWrap.querySelector(`circle[data-idx="0"]`);
+  if(el) el.classList.add('current');
+},50);
+</script>
+</body>
+</html>
